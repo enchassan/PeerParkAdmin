@@ -24,8 +24,10 @@ export default function Bookings() {
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((booking) => {
-      const matchesStatus = statusFilter === 'All' || booking.booking_status === statusFilter;
-      const searchText = `${booking.driver_id?.full_name || ''} ${booking.spot_id?.street_address || ''}`.toLowerCase();
+      const matchesStatus =
+        statusFilter === 'All' || booking.booking_status === statusFilter;
+      const searchText =
+        `${booking.driver_id?.full_name || ''} ${booking.spot_id?.street_address || ''}`.toLowerCase();
       const matchesSearch = searchText.includes(search.toLowerCase());
       return matchesStatus && matchesSearch;
     });
@@ -34,7 +36,10 @@ export default function Bookings() {
   const getStatusClass = (status) => {
     const map = {
       Pending: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30',
-      Confirmed: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
+      Awaiting_Payment:
+        'bg-orange-500/15 text-orange-300 ring-1 ring-orange-500/30',
+      Confirmed:
+        'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
       Active_Parking: 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30',
       Completed: 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/30',
       Declined: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30',
@@ -42,14 +47,20 @@ export default function Bookings() {
       Expired: 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30',
     };
 
-    return map[status] || 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30';
+    return (
+      map[status] || 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30'
+    );
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-white">Bookings Management</h1>
-        <p className="text-sm text-slate-400">Track and filter all platform-wide parking reservations.</p>
+        <h1 className="text-2xl font-semibold text-white">
+          Bookings Management
+        </h1>
+        <p className="text-sm text-slate-400">
+          Track and filter all platform-wide parking reservations.
+        </p>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-4">
@@ -68,6 +79,7 @@ export default function Bookings() {
           >
             <option>All</option>
             <option>Pending</option>
+            <option>Awaiting_Payment</option>
             <option>Confirmed</option>
             <option>Active_Parking</option>
             <option>Completed</option>
@@ -94,17 +106,32 @@ export default function Bookings() {
               </thead>
               <tbody>
                 {filteredBookings.map((booking) => (
-                  <tr key={booking._id} className="border-t border-white/10 text-slate-200">
-                    <td className="py-3">{booking.driver_id?.full_name || 'Unknown Driver'}</td>
-                    <td className="py-3">{booking.spot_id?.street_address || 'Unknown Spot'}</td>
-                    <td className="py-3">{new Date(booking.scheduled_checkin).toLocaleString()}</td>
-                    <td className="py-3">{new Date(booking.scheduled_checkout).toLocaleString()}</td>
+                  <tr
+                    key={booking._id}
+                    className="border-t border-white/10 text-slate-200"
+                  >
                     <td className="py-3">
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClass(booking.booking_status)}`}>
+                      {booking.driver_id?.full_name || 'Unknown Driver'}
+                    </td>
+                    <td className="py-3">
+                      {booking.spot_id?.street_address || 'Unknown Spot'}
+                    </td>
+                    <td className="py-3">
+                      {new Date(booking.scheduled_checkin).toLocaleString()}
+                    </td>
+                    <td className="py-3">
+                      {new Date(booking.scheduled_checkout).toLocaleString()}
+                    </td>
+                    <td className="py-3">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClass(booking.booking_status)}`}
+                      >
                         {booking.booking_status}
                       </span>
                     </td>
-                    <td className="py-3">PKR {Number(booking.total_fee || 0).toLocaleString()}</td>
+                    <td className="py-3">
+                      PKR {Number(booking.total_fee || 0).toLocaleString()}
+                    </td>
                   </tr>
                 ))}
               </tbody>
