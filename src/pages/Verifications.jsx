@@ -1,186 +1,98 @@
-import { useEffect, useState } from 'react';
-import { Check, Eye, ShieldCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, UserRound, X } from 'lucide-react';
+import PageHeader from '../components/Navbar';
+import { Confirm, Drawer, Fields, Notice, Status, Table, ViewButton } from '../components/AdminUI';
+import useRecords from '../hooks/useRecords';
 import api from '../services/api';
 
 export default function Verifications() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedUser, setSelectedUser] = useState(null);
+  const { records: users, setRecords: setUsers, loading, error } = useRecords('/admin/verifications', 'users', 'Could not load host verifications.');
+  const [selected, setSelected] = useState(null);
+  const [reject, setReject] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  const loadVerifications = async () => {
+  async function decide(user, approve) {
+    if (busy) return;
+    setActionError('');
+    setBusy(user._id);
     try {
-      const response = await api.get('/admin/verifications');
-      setUsers(response.data?.users || []);
-    } catch (error) {
-      console.error('Failed to load verifications:', error);
+      if (approve) await api.patch(`/admin/users/${user._id}/approve`);
+      else await api.delete(`/admin/users/${user._id}`);
+      setUsers((previous) => previous.filter((item) => item._id !== user._id));
+      if (selected?._id === user._id) setSelected(null);
+      if (reject?._id === user._id) setReject(null);
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Unable to update the verification.');
     } finally {
-      setLoading(false);
+      setBusy('');
     }
-  };
+  }
 
-  useEffect(() => {
-    loadVerifications();
-  }, []);
-
-  const handleDecision = async (userId, approve) => {
-    try {
-      if (approve) {
-        await api.patch(`/admin/users/${userId}/approve`);
-      } else {
-        await api.delete(`/admin/users/${userId}`);
-      }
-      setUsers((prev) => prev.filter((user) => user._id !== userId));
-      if (selectedUser?._id === userId) {
-        setSelectedUser(null);
-      }
-    } catch (error) {
-      console.error('Verification update failed:', error);
-    }
-  };
+  function beginReject(user) {
+    setActionError('');
+    setReject(user);
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-white">Host Verifications</h1>
-        <p className="text-sm text-slate-400">
-          Review pending identity and CNIC submissions before granting host privileges.
-        </p>
-      </div>
-
-      <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-4">
-        {loading ? (
-          <p className="text-sm text-slate-400">Loading pending verifications...</p>
-        ) : users.length === 0 ? (
-          <p className="text-sm text-slate-400">No pending verifications available.</p>
-        ) : (
-          <div className="space-y-3">
-            {users.map((user) => (
-              <div key={user._id} className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <p className="text-base font-semibold text-white">{user.full_name}</p>
-                    <p className="text-sm text-slate-400">{user.email}</p>
-                    <p className="text-sm text-slate-400">Phone: {user.phone_number}</p>
-                    <p className="text-sm text-slate-400">Role: {user.role}</p>
-                    <p className="text-sm text-emerald-400 font-medium mt-1">
-                      CNIC: {user.cnic_matrix?.cnic_number || 'Not supplied'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedUser(user)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
-                    >
-                      <Eye size={15} />
-                      View CNIC
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(user._id, true)}
-                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-                    >
-                      <Check size={15} />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(user._id, false)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20"
-                    >
-                      <X size={15} />
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* CNIC Asset Inspection Modal */}
-      {selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-slate-900 p-6 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <ShieldCheck size={20} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-white">{selectedUser.full_name}</h2>
-                  <p className="text-xs text-slate-400">
-                    CNIC: {selectedUser.cnic_matrix?.cnic_number || 'Not supplied'} • {selectedUser.email}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedUser(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X size={18} />
-              </button>
+    <>
+      <PageHeader title="Host Verifications" description="Review identity documents before granting host privileges." />
+      {!selected && !reject && <Notice>{actionError}</Notice>}
+      <Table title="Pending reviews" count={users.length} loading={loading} error={error}
+        columns={['Host', 'Phone', 'CNIC', 'Status', 'Actions']} empty="No host verifications are waiting for review.">
+        {users.map((user) => (
+          <tr key={user._id}>
+            <td><div className="entity-cell">
+              <span className="person-mark"><UserRound aria-hidden="true" /></span>
+              <div><span className="cell-title">{user.full_name}</span><span className="cell-sub">{user.email}</span></div>
+            </div></td>
+            <td>{user.phone_number || 'Not supplied'}</td>
+            <td>{user.cnic_matrix?.cnic_number || 'Not supplied'}</td>
+            <td><Status value="Pending" /></td>
+            <td><div className="row-actions">
+              <ViewButton label={`Review CNIC for ${user.full_name}`} onClick={() => { setActionError(''); setSelected(user); }} />
+              <button className="button button-secondary button-icon" type="button" aria-label={`Approve ${user.full_name}`} title="Approve host"
+                disabled={!!busy} onClick={() => decide(user, true)}><Check /></button>
+              <button className="button button-danger button-icon" type="button" aria-label={`Reject ${user.full_name}`} title="Reject host"
+                disabled={!!busy} onClick={() => beginReject(user)}><X /></button>
+            </div></td>
+          </tr>
+        ))}
+      </Table>
+      {selected && (
+        <Drawer title={selected.full_name} subtitle="Host identity review" status="Pending" busy={!!busy} onClose={() => setSelected(null)}
+          actions={<>
+            <button className="button button-danger" type="button" disabled={!!busy} onClick={() => beginReject(selected)}>Reject host</button>
+            <button className="button button-primary" type="button" disabled={!!busy} onClick={() => decide(selected, true)}><Check /> {busy ? 'Approving…' : 'Approve host'}</button>
+          </>}>
+          {!reject && <Notice>{actionError}</Notice>}
+          <section className="drawer-section">
+            <h3>Submitted documents</h3>
+            <div className="document-grid">
+              {[['CNIC front', selected.cnic_matrix?.cnic_front_url], ['CNIC back', selected.cnic_matrix?.cnic_back_url]].map(([label, url]) => (
+                <figure key={label}>
+                  {url ? <img src={url} alt={label} /> : <div className="document-empty">Image not supplied</div>}
+                  <figcaption>{label}</figcaption>
+                </figure>
+              ))}
             </div>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/10 bg-slate-950 p-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  CNIC Front
-                </p>
-                {selectedUser.cnic_matrix?.cnic_front_url ? (
-                  <img
-                    src={selectedUser.cnic_matrix.cnic_front_url}
-                    alt="CNIC Front"
-                    className="h-44 w-full rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="flex h-44 items-center justify-center rounded-lg border border-dashed border-white/10 text-xs text-slate-500">
-                    No front image uploaded
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-white/10 bg-slate-950 p-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  CNIC Back
-                </p>
-                {selectedUser.cnic_matrix?.cnic_back_url ? (
-                  <img
-                    src={selectedUser.cnic_matrix.cnic_back_url}
-                    alt="CNIC Back"
-                    className="h-44 w-full rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="flex h-44 items-center justify-center rounded-lg border border-dashed border-white/10 text-xs text-slate-500">
-                    No back image uploaded
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3 border-t border-white/10 pt-4">
-              <button
-                type="button"
-                onClick={() => handleDecision(selectedUser._id, false)}
-                className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20"
-              >
-                <X size={15} />
-                Reject Entity
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDecision(selectedUser._id, true)}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-              >
-                <Check size={15} />
-                Approve Entity
-              </button>
-            </div>
-          </div>
-        </div>
+          </section>
+          <section className="drawer-section">
+            <h3>Identity and contact</h3>
+            <Fields items={[
+              ['CNIC number', selected.cnic_matrix?.cnic_number],
+              ['Requested role', selected.role],
+              ['Email address', selected.email],
+              ['Phone number', selected.phone_number],
+            ]} />
+          </section>
+        </Drawer>
       )}
-    </div>
+      {reject && (
+        <Confirm title="Reject host verification?" message={`Rejecting ${reject.full_name} permanently deletes their account.`}
+          label="Reject and delete account" busy={!!busy} error={actionError}
+          onCancel={() => { setActionError(''); setReject(null); }} onConfirm={() => decide(reject, false)} />
+      )}
+    </>
   );
 }

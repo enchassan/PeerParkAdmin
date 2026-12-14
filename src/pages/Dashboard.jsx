@@ -1,126 +1,91 @@
 import { useEffect, useState } from 'react';
-import { Activity, CarFront, CircleDollarSign, Users } from 'lucide-react';
+import { Activity, ArrowUpRight, MapPinned, ReceiptText, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import PageHeader from '../components/Navbar';
+import { Notice, Status, Table, ViewButton } from '../components/AdminUI';
+import BookingDrawer from '../components/BookingDrawer';
 import api from '../services/api';
-
-const statCards = [
-  { label: 'Total Users', key: 'users', icon: Users, tone: 'emerald' },
-  { label: 'Active Bookings', key: 'bookings', icon: Activity, tone: 'indigo' },
-  { label: 'Total Parking Spots', key: 'spots', icon: CarFront, tone: 'amber' },
-  { label: 'Total Revenue', key: 'revenue', icon: CircleDollarSign, tone: 'rose' },
-];
+import { dateTime, money, statusCounts } from '../services/format';
 
 export default function Dashboard() {
-  const [stats, setStats] = useState({ users: 0, bookings: 0, spots: 0, revenue: 0 });
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null);
+  const loading = !data && !error;
 
   useEffect(() => {
-    const loadDashboardData = async () => {
-      try {
-        const [usersRes, bookingsRes, spotsRes] = await Promise.all([
-          api.get('/admin/users'),
-          api.get('/bookings'),
-          api.get('/spots'),
-        ]);
-
-        const users = usersRes.data?.users?.length || 0;
-        const bookingsList = bookingsRes.data?.bookings || [];
-        const spots = spotsRes.data?.spots?.length || 0;
-
-        const activeCount = bookingsList.filter((item) =>
-          ['Confirmed', 'Active_Parking'].includes(item.booking_status)
-        ).length;
-
-        const revenue = bookingsList
-          .filter((item) => item.booking_status === 'Completed')
-          .reduce((sum, item) => sum + (Number(item.total_fee) || 0), 0);
-
-        setStats({
-          users,
-          bookings: activeCount,
-          spots,
-          revenue,
-        });
-        setBookings(bookingsList.slice(0, 6));
-      } catch (error) {
-        console.error('Dashboard load failed:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadDashboardData();
+    const controller = new AbortController();
+    Promise.all(['/admin/users', '/bookings', '/spots'].map((url) => api.get(url, { signal: controller.signal })))
+      .then(([users, bookings, spots]) => setData({
+        users: users.data?.users?.length || 0,
+        bookings: bookings.data?.bookings || [],
+        spots: spots.data?.spots?.length || 0,
+      }))
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err.response?.data?.message || 'Could not load the dashboard.');
+      });
+    return () => controller.abort();
   }, []);
 
-  const getStatusBadge = (status) => {
-    const statusMap = {
-      Pending: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30',
-      Confirmed: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
-      Active_Parking: 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30',
-      Completed: 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/30',
-      Declined: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30',
-      Cancelled: 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30',
-      Expired: 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30',
-    };
-
-    return statusMap[status] || 'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30';
-  };
+  const bookings = data?.bookings || [];
+  const recent = bookings.slice(0, 6);
+  const distribution = statusCounts(bookings);
+  const active = bookings.filter(({ booking_status }) => ['Confirmed', 'Active_Parking'].includes(booking_status)).length;
+  const completedValue = bookings.filter(({ booking_status }) => booking_status === 'Completed')
+    .reduce((total, booking) => total + (Number(booking.total_fee) || 0), 0);
+  const metrics = [
+    [MapPinned, 'Parking spots', data?.spots, 'Total listings'],
+    [Activity, 'Active bookings', active, 'Confirmed or currently parking'],
+    [Users, 'Users', data?.users, 'Registered accounts'],
+    [ReceiptText, 'Completed booking value', money(completedValue), 'Total fees on completed bookings'],
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {statCards.map(({ label, key, icon: Icon, tone }) => (
-          <div key={key} className="rounded-2xl border border-white/10 bg-slate-900/70 p-4 shadow-lg shadow-slate-950/20">
-            <div className="mb-4 flex items-center justify-between">
-              <span className="text-sm text-slate-300">{label}</span>
-              <span className={`rounded-xl p-2 ${tone === 'emerald' ? 'bg-emerald-500/15 text-emerald-300' : tone === 'indigo' ? 'bg-indigo-500/15 text-indigo-300' : tone === 'amber' ? 'bg-amber-500/15 text-amber-300' : 'bg-rose-500/15 text-rose-300'}`}>
-                <Icon size={16} />
-              </span>
-            </div>
-            <p className="text-2xl font-semibold text-white">
-              {key === 'revenue' ? `PKR ${stats[key].toLocaleString()}` : stats[key]}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-4">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Recent Bookings</h2>
-          <span className="text-xs text-slate-400">Live operational feed</span>
+    <>
+      <PageHeader title="Dashboard" description="An overview of parking activity and platform operations." />
+      <section className="overview surface" aria-labelledby="booking-distribution">
+        <div className="overview-header">
+          <div><h2 id="booking-distribution">Booking status</h2><p>Reservations across the booking lifecycle</p></div>
+          {data && <p className="overview-total"><strong>{bookings.length.toLocaleString()} bookings</strong></p>}
         </div>
-
-        {loading ? (
-          <p className="text-sm text-slate-400">Loading bookings...</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="text-slate-400">
-                <tr>
-                  <th className="pb-3">User</th>
-                  <th className="pb-3">Spot</th>
-                  <th className="pb-3">Status</th>
-                  <th className="pb-3">Fee</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.map((booking) => (
-                  <tr key={booking._id} className="border-t border-white/10 text-slate-200">
-                    <td className="py-3">{booking.driver_id?.full_name || 'Unknown Driver'}</td>
-                    <td className="py-3">{booking.spot_id?.street_address || 'N/A'}</td>
-                    <td className="py-3">
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusBadge(booking.booking_status || 'Pending')}`}>
-                        {booking.booking_status || 'Pending'}
-                      </span>
-                    </td>
-                    <td className="py-3">PKR {Number(booking.total_fee || 0).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {loading && <p role="status" className="cell-sub">Loading booking activity…</p>}
+        {error && <Notice>{error}</Notice>}
+        {data && distribution.length > 0 && <>
+          <div className="distribution" aria-hidden="true">
+            {distribution.map(({ status, count, tone }) => <span key={status} className={`tone-${tone}`} style={{ flex: count }} />)}
           </div>
-        )}
-      </div>
-    </div>
+          <ul className="distribution-key">
+            {distribution.map(({ status, count, tone }) => (
+              <li key={status} className={`tone-${tone}`}><i aria-hidden="true" />{status.replaceAll('_', ' ')} <strong>{count.toLocaleString()}</strong></li>
+            ))}
+          </ul>
+        </>}
+        {data && bookings.length === 0 && <p className="cell-sub">No bookings have been recorded yet.</p>}
+      </section>
+      {!error && <section className="metric-grid" aria-label="Operational metrics" aria-busy={loading}>
+        {metrics.map(([Icon, label, value, detail]) => (
+          <article className="metric surface" key={label}>
+            <h2 className="metric-label"><Icon aria-hidden="true" />{label}</h2>
+            <p className="metric-value">{loading ? '…' : value.toLocaleString()}</p>
+            <p className="metric-detail">{detail}</p>
+          </article>
+        ))}
+      </section>}
+      <Table title="Recent bookings" count={recent.length} loading={loading} error={error} empty="No bookings have been recorded yet."
+        columns={['Parking spot', 'Driver', 'Status', 'Amount', 'Scheduled check-in', 'Actions']}
+        toolbar={<Link className="button button-link" to="/bookings">All bookings <ArrowUpRight /></Link>}>
+        {recent.map((booking) => (
+          <tr key={booking._id}>
+            <td className="cell-title">{booking.spot_id?.street_address || 'Unknown spot'}</td>
+            <td>{booking.driver_id?.full_name || 'Unknown driver'}</td>
+            <td><Status value={booking.booking_status} /></td>
+            <td className="cell-number">{money(booking.total_fee)}</td>
+            <td className="cell-date">{dateTime(booking.scheduled_checkin) || 'Unavailable'}</td>
+            <td><div className="row-actions"><ViewButton label={`View booking ${booking._id}`} onClick={() => setSelected(booking)} /></div></td>
+          </tr>
+        ))}
+      </Table>
+      {selected && <BookingDrawer booking={selected} onClose={() => setSelected(null)} />}
+    </>
   );
 }
